@@ -213,6 +213,7 @@ private struct SeedEntry {
 
 enum CrosswordSeedLibrary {
     static func puzzle(size: Int, difficulty: PuzzleDifficulty, seed: Int?) -> CrosswordPuzzle? {
+        let validSeeds = CrosswordDataStore.shared.seedPuzzles.filter { $0.validationErrors().isEmpty }
         let matchingSize = validSeeds.filter { $0.size == size }
         guard !matchingSize.isEmpty else { return nil }
 
@@ -226,11 +227,10 @@ enum CrosswordSeedLibrary {
         return select(from: matchingSize, seed: seed)?.makePuzzle()
     }
 
-    private static let validSeeds: [CrosswordSeedPuzzle] = loadSeeds().filter { seed in
-        seed.validationErrors().isEmpty
-    }
-
-    private static func loadSeeds() -> [CrosswordSeedPuzzle] {
+    /// Loads seed puzzles bundled with the app, falling back to the built-in
+    /// seeds if the resource is missing. The remote copy is applied by
+    /// `CrosswordDataStore`.
+    static func loadBundledSeeds() -> [CrosswordSeedPuzzle] {
         guard let url = Bundle.main.url(forResource: "crossword_seed_puzzles", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let seeds = try? JSONDecoder().decode([CrosswordSeedPuzzle].self, from: data),
@@ -252,7 +252,7 @@ enum CrosswordSeedLibrary {
         return difficulties.filter { seen.insert($0).inserted }
     }
 
-    private static let fallbackSeeds: [CrosswordSeedPuzzle] = [
+    static let fallbackSeeds: [CrosswordSeedPuzzle] = [
         CrosswordSeedPuzzle(
             size: 5,
             difficulty: .easy,
@@ -311,9 +311,10 @@ struct CrosswordDictionary {
         })
     }
 
-    static let bundled = CrosswordDictionary(entries: Self.loadBundledEntries())
-
-    private static func loadBundledEntries() -> [CrosswordEntry] {
+    /// Loads the word/clue dictionary bundled with the app, falling back to the
+    /// built-in entries if the resource is missing. The remote copy is applied
+    /// by `CrosswordDataStore`.
+    static func loadBundledEntries() -> [CrosswordEntry] {
         guard let url = Bundle.main.url(forResource: "crossword_entries", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let entries = try? JSONDecoder().decode([CrosswordEntry].self, from: data),
@@ -324,7 +325,7 @@ struct CrosswordDictionary {
         return entries
     }
 
-    private static let fallbackEntries: [CrosswordEntry] = [
+    static let fallbackEntries: [CrosswordEntry] = [
         CrosswordEntry(answer: "HEART", clue: "It beats in your chest", score: 95),
         CrosswordEntry(answer: "EMBER", clue: "Glowing piece left after a fire", score: 82),
         CrosswordEntry(answer: "ABUSE", clue: "Treat cruelly or misuse", score: 70),
@@ -876,7 +877,7 @@ enum CrosswordGenerator {
         difficulty: PuzzleDifficulty = .easy,
         timeLimit: TimeInterval = 0.6
     ) -> CrosswordPuzzle? {
-        let dictionary = CrosswordDictionary.bundled
+        let dictionary = CrosswordDataStore.shared.dictionary
         let profile = CrosswordGenerationProfile(size: size, difficulty: difficulty)
         var fastGenerator = FastCrosswordGenerator(
             dictionary: dictionary,
