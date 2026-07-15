@@ -34,7 +34,28 @@ The current Figma UI previews live in `docs/images`.
 - `crosswordapp/`: SwiftUI app source, puzzle generation, seed puzzle data, and asset catalog.
 - `docs/figma/`: Figma-ready UI SVG frames for portrait and landscape.
 - `docs/images/`: PNG UI previews used in the README.
+- `scripts/`: Developer helper scripts.
 - `crosswordapp.xcworkspace`: Xcode workspace with CocoaPods dependencies.
+
+## Crossword Data
+
+The puzzle word list and seed puzzles come from the
+[`tenmyouji/crossword-data`](https://github.com/tenmyouji/crossword-data)
+repository. `CrosswordDataStore` fetches them at launch and caches them on
+device, so publishing new data there updates the app without a rebuild. The
+copies in `crosswordapp/` (`crossword_entries.json`,
+`crossword_seed_puzzles.json`) are the offline fallback used before the first
+download.
+
+Refresh the bundled fallback to match the latest published data with:
+
+```sh
+scripts/sync-crossword-data.sh                     # from the raw GitHub URLs
+scripts/sync-crossword-data.sh ../crossword-data   # from a local checkout
+```
+
+The script validates each file and leaves the existing copy untouched if a
+source is unreachable or invalid.
 
 ## Open In Xcode
 
