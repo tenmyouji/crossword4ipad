@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Crossword · Pencil Demo</title>
+<meta name="description" content="A handwriting-first crossword. Write letters with a pencil or type them in." />
+<style>
+  :root {
+    --bg: #fffdf6;
+    --paper-grain: #f0e6cc;
+    --surface: #ffffff;
+    --clue-panel: rgba(0,0,0,0.012);
+    --surface-variant: #e8ece3;
+    --ink: #1c1f1f;
+    --soft-ink: #6b6b61;
+    --warm-icon: #706352;
+    --control-surface: rgba(240,230,204,0.5);
+    --selected-answer: #cce6db;
+    --selected-clue: #f0e6cc;
+    --board-edge: #000000;
+    --block: #706352;
+    --grid-line: #ad9e85;
+    --clue-number: #706352;
+    --direction-track: #addbdb;
+    --direction-text: #1c6b6b;
+    --direction-active: #1f7d80;
+    --incorrect: #943833;
+    --success-ink: #146338;
+    --success-surface: #c7e8cc;
+    --warning-ink: #85570d;
+    --warning-surface: #fae6ad;
+    --serif: Georgia, 'Iowan Old Style', 'Times New Roman', 'Times', serif;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--serif);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+  }
+  body {
+    background-image:
+      radial-gradient(rgba(148,136,110,0.05) 1px, transparent 1px);
+    background-size: 4px 4px;
+  }
+
+  .app {
+    min-height: 100%;
+    display: flex;
+    justify-content: center;
+    padding: clamp(16px, 3vw, 48px);
+  }
+
+  .layout {
+    width: 100%;
+    max-width: 1040px;
+    display: grid;
+    grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  /* ---------- Sidebar ---------- */
+  .panel {
+    border: 1px solid var(--selected-clue);
+    border-radius: 12px;
+    background: var(--clue-panel);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .top-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 41px;
+    padding: 0 14px;
+    font-size: 15px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    border-radius: 12px;
+    background: var(--control-surface);
+    color: var(--ink);
+  }
+  .timer .pause { color: var(--warm-icon); font-size: 12px; }
+  .spacer { flex: 1; }
+
+  .menu-wrap { position: relative; }
+  .icon-btn {
+    width: 40px; height: 40px;
+    border: none;
+    border-radius: 12px;
+    background: var(--control-surface);
+    color: var(--warm-icon);
+    font-size: 19px;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .menu {
+    position: absolute;
+    right: 0; top: 46px;
+    min-width: 210px;
+    background: var(--bg);
+    border: 1px solid var(--selected-clue);
+    border-radius: 12px;
+    box-shadow: 0 12px 28px rgba(28,26,20,0.16);
+    padding: 6px;
+    z-index: 40;
+    display: none;
+  }
+  .menu.open { display: block; }
+  .menu button {
+    width: 100%;
+    display: flex; align-items: center; gap: 10px;
+    background: none; border: none;
+    font-family: var(--serif);
+    font-size: 15px;
+    color: var(--ink);
+    padding: 10px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .menu button:hover { background: var(--control-surface); }
+  .menu button .gi { width: 18px; text-align: center; color: var(--warm-icon); }
+
+  .current-clue {
+    min-height: 80px;
+    background: var(--control-surface);
+    border-radius: 12px;
+    padding: 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .current-clue .label { font-size: 12px; font-weight: 500; color: var(--ink); }
+  .current-clue .text { font-size: 15px; font-weight: 700; color: var(--ink); line-height: 1.25; }
+  .current-clue .placeholder { font-size: 12px; color: var(--soft-ink); }
+  .current-clue .hint { font-size: 11px; color: var(--soft-ink); margin-top: auto; }
+
+  .clue-columns {
+    display: flex;
+    gap: 18px;
+  }
+  .clue-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .clue-col h3 {
+    margin: 0;
+    font-size: 14px; font-weight: 700; color: var(--ink);
+  }
+  .clue-list {
+    position: relative;
+    max-height: 300px;
+    overflow-y: auto;
+    display: flex; flex-direction: column; gap: 2px;
+    scrollbar-width: thin;
+  }
+  .clue-item {
+    display: flex; gap: 8px;
+    padding: 6px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1.2;
+    border-left: 4px solid transparent;
+  }
+  .clue-item .num { font-weight: 700; min-width: 22px; text-align: right; }
+  .clue-item.completed { opacity: 0.42; }
+  .clue-item.selected { background: rgba(240,230,204,0.68); }
+  .clue-item.crossing { border-left-color: rgba(240,230,204,0.85); }
+
+  /* ---------- Board ---------- */
+  .board-area { display: flex; flex-direction: column; gap: 16px; align-items: center; width: 100%; }
+  .board-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 570px;
+    aspect-ratio: 1 / 1;
+  }
+  .board {
+    position: absolute; inset: 0;
+    background: var(--surface);
+    border: 2px solid var(--board-edge);
+    display: grid;
+    touch-action: none;
+  }
+  .cell {
+    position: relative;
+    border: 0.9px solid var(--grid-line);
+    display: block;
+  }
+  .cell.block { background: var(--block); border-color: var(--block); }
+  .cell.play { background: var(--surface); }
+  .cell.play.hl { background: var(--selected-answer); }
+  .cell .num {
+    position: absolute; top: 2px; left: 3px;
+    font-size: clamp(7px, 1.4vw, 10px);
+    font-weight: 700;
+    color: var(--clue-number);
+    pointer-events: none;
+    z-index: 3;
+  }
+  .cell .letter {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding-top: 6px;
+    font-size: clamp(20px, 5.5vw, 40px);
+    font-weight: 500;
+    color: var(--ink);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .cell.wrong .letter { color: var(--incorrect); }
+  .cell canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+    touch-action: none;
+  }
+
+  /* ---------- Keyboard ---------- */
+  .keyboard {
+    width: 100%;
+    max-width: 570px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    user-select: none;
+  }
+  .kb-row { display: flex; gap: 6px; justify-content: center; }
+  .key {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    border: 1px solid var(--selected-clue);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .key:active { background: var(--selected-clue); }
+  .key.wide { flex: 1.6; font-size: 14px; }
+
+  /* ---------- Banners ---------- */
+  .banner {
+    position: absolute;
+    left: 14px; right: 14px; bottom: 14px;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(255,253,246,0.97);
+    border: 1px solid var(--selected-clue);
+    box-shadow: 0 6px 18px rgba(28,26,20,0.14);
+    z-index: 20;
+    animation: rise 0.2s ease;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .banner .dot {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; flex: none;
+  }
+  .banner .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .banner .title { font-size: 15px; font-weight: 700; }
+  .banner .msg { font-size: 13px; }
+  .banner.success .dot { background: var(--success-surface); color: var(--success-ink); }
+  .banner.success { color: var(--success-ink); }
+  .banner.warn .dot { background: var(--warning-surface); color: var(--warning-ink); }
+  .banner.warn { color: var(--warning-ink); background: rgba(250,230,173,0.96); border-color: rgba(133,87,13,0.2); }
+  .banner.neutral .dot { background: var(--surface-variant); color: var(--soft-ink); }
+  .banner.neutral { color: var(--soft-ink); background: rgba(232,236,227,0.97); }
+  .banner .b-new, .banner .b-close {
+    border: none; cursor: pointer; font-family: var(--serif);
+  }
+  .banner .b-new {
+    background: var(--warm-icon); color: var(--bg);
+    font-weight: 700; font-size: 13px;
+    height: 32px; padding: 0 13px; border-radius: 10px;
+  }
+  .banner .b-close {
+    background: none; width: 30px; height: 30px; font-size: 14px;
+    color: inherit;
+  }
+
+  /* ---------- Modal ---------- */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(28,26,20,0.28);
+    display: none; align-items: center; justify-content: center;
+    z-index: 60;
+    padding: 20px;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 420px;
+    background: var(--bg);
+    border: 1px solid var(--selected-clue);
+    border-radius: 14px;
+    padding: 24px;
+    display: flex; flex-direction: column; gap: 22px;
+    box-shadow: 0 20px 50px rgba(28,26,20,0.3);
+  }
+  .modal h2 { margin: 0; font-size: 24px; font-weight: 700; }
+  .modal .sub { margin: 6px 0 0; font-size: 14px; color: var(--warm-icon); }
+  .field label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+  .segmented {
+    display: flex; gap: 4px;
+    padding: 4px;
+    background: rgba(240,230,204,0.36);
+    border: 1px solid var(--selected-clue);
+    border-radius: 10px;
+  }
+  .segmented button {
+    flex: 1; min-width: 0;
+    border: none; cursor: pointer;
+    font-family: var(--serif);
+    font-size: 15px; font-weight: 600;
+    padding: 10px 4px;
+    border-radius: 9px;
+    background: var(--control-surface);
+    color: var(--warm-icon);
+    white-space: nowrap;
+  }
+  .segmented button.active { background: var(--warm-icon); color: var(--bg); font-weight: 700; }
+  .generate-btn {
+    border: none; cursor: pointer;
+    font-family: var(--serif);
+    font-size: 15px; font-weight: 700;
+    color: var(--bg);
+    background: var(--warm-icon);
+    padding: 13px; border-radius: 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+
+  .footer-note {
+    text-align: center;
+    font-size: 12px;
+    color: var(--soft-ink);
+    margin-top: 4px;
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 860px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+    .board-area { order: -1; }
+    .clue-list { max-height: 190px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="layout">
+    <!-- Sidebar -->
+    <div class="panel">
+      <div class="top-controls">
+        <div class="timer"><span id="timer-text">0:00</span><span class="pause">❚❚</span></div>
+        <div class="spacer"></div>
+        <div class="menu-wrap">
+          <button class="icon-btn" id="menu-btn" aria-label="Puzzle menu">⚙</button>
+          <div class="menu" id="menu">
+            <button data-action="check"><span class="gi">✓</span> Check Puzzle</button>
+            <button data-action="restart"><span class="gi">↺</span> Restart Puzzle</button>
+            <button data-action="new"><span class="gi">＋</span> New Puzzle</button>
+            <button data-action="answers"><span class="gi">👁</span> Show Me the Answers</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="current-clue" id="current-clue">
+        <div class="placeholder">Select a clue</div>
+      </div>
+
+      <div class="clue-columns">
+        <div class="clue-col">
+          <h3>Across</h3>
+          <div class="clue-list" id="across-list"></div>
+        </div>
+        <div class="clue-col">
+          <h3>Down</h3>
+          <div class="clue-list" id="down-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Board + keyboard -->
+    <div class="board-area">
+      <div class="board-wrap">
+        <div class="board" id="board"></div>
+        <div id="banner-slot"></div>
+      </div>
+      <div class="keyboard" id="keyboard"></div>
+      <div class="footer-note">Tap a square, then write it with a pencil or type the letter.</div>
+    </div>
+  </div>
+</div>
+
+<!-- New puzzle modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div>
+      <h2>New puzzle</h2>
+      <p class="sub">Choose your setup.</p>
+    </div>
+    <div class="field">
+      <label>Size</label>
+      <div class="segmented" id="size-seg"></div>
+    </div>
+    <div class="field">
+      <label>Difficulty</label>
+      <div class="segmented" id="difficulty-seg"></div>
+    </div>
+    <button class="generate-btn" id="generate-btn">✦ Generate puzzle</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ================= Embedded data ================= */
+const ENTRIES = [{"answer":"AM","clue":"Morning time abbreviation","score":92},{"answer":"AN","clue":"Article before a vowel sound","score":92},{"answer":"AS","clue":"In the role of","score":90},{"answer":"AT","clue":"Located by","score":95},{"answer":"BE","clue":"Exist","score":95},{"answer":"BY","clue":"Near or beside","score":90},{"answer":"DO","clue":"Perform","score":92},{"answer":"GO","clue":"Move along","score":93},{"answer":"HE","clue":"Masculine pronoun","score":90},{"answer":"IF","clue":"Provided that","score":92},{"answer":"IN","clue":"Inside","score":96},{"answer":"IS","clue":"Exists","score":96},{"answer":"IT","clue":"Neutral pronoun","score":95},{"answer":"ME","clue":"Speaker's object pronoun","score":93},{"answer":"MY","clue":"Belonging to the speaker","score":92},{"answer":"NO","clue":"Negative answer","score":94},{"answer":"OF","clue":"Belonging to","score":96},{"answer":"ON","clue":"Atop","score":96},{"answer":"OR","clue":"Choice word","score":95},{"answer":"SO","clue":"Therefore","score":92},{"answer":"TO","clue":"Toward","score":96},{"answer":"UP","clue":"Toward the sky","score":93},{"answer":"US","clue":"You and me","score":91},{"answer":"WE","clue":"Speaker and others","score":93},{"answer":"ACE","clue":"Top playing card","score":88},{"answer":"ACT","clue":"Do something","score":90},{"answer":"AGE","clue":"Years lived","score":88},{"answer":"AIR","clue":"What we breathe","score":94},{"answer":"ANT","clue":"Tiny picnic visitor","score":88},{"answer":"ARM","clue":"Limb with a hand","score":90},{"answer":"ART","clue":"Creative work","score":90},{"answer":"BAD","clue":"Not good","score":90},{"answer":"BAG","clue":"Portable sack","score":88},{"answer":"BAR","clue":"Long rigid piece","score":86},{"answer":"BAT","clue":"Baseball club","score":88},{"answer":"BED","clue":"Place to sleep","score":94},{"answer":"BIG","clue":"Large","score":94},{"answer":"BOX","clue":"Square container","score":88},{"answer":"BOY","clue":"Young male","score":88},{"answer":"BUS","clue":"City transit vehicle","score":92},{"answer":"CAN","clue":"Is able to","score":94},{"answer":"CAP","clue":"Headwear with a brim","score":88},{"answer":"CAR","clue":"Road vehicle","score":95},{"answer":"CAT","clue":"Common house pet","score":92},{"answer":"DAY","clue":"Twenty-four hours","score":94},{"answer":"DOG","clue":"Barking companion","score":92},{"answer":"EAR","clue":"Hearing organ","score":92},{"answer":"EAT","clue":"Have a meal","score":94},{"answer":"EGG","clue":"Breakfast oval","score":88},{"answer":"END","clue":"Final part","score":92},{"answer":"EYE","clue":"Sight organ","score":92},{"answer":"FAN","clue":"Cooling device","score":88},{"answer":"FAR","clue":"Not near","score":90},{"answer":"FOX","clue":"Sly woodland animal","score":82},{"answer":"FUN","clue":"Enjoyment","score":92},{"answer":"GAS","clue":"Fuel for many cars","score":88},{"answer":"HAT","clue":"Head covering","score":90},{"answer":"HEN","clue":"Egg-laying bird","score":86},{"answer":"HER","clue":"Feminine object pronoun","score":90},{"answer":"HIM","clue":"Masculine object pronoun","score":90},{"answer":"HOT","clue":"High in temperature","score":94},{"answer":"ICE","clue":"Frozen water","score":92},{"answer":"JAM","clue":"Fruit spread","score":86},{"answer":"JAR","clue":"Glass container","score":86},{"answer":"JOY","clue":"Great happiness","score":90},{"answer":"KEY","clue":"Lock opener","score":90},{"answer":"LAW","clue":"Rule of society","score":88},{"answer":"LEG","clue":"Limb used for walking","score":90},{"answer":"LET","clue":"Allow","score":92},{"answer":"MAN","clue":"Adult male","score":90},{"answer":"MAP","clue":"Guide to places","score":90},{"answer":"NET","clue":"Mesh for catching","score":88},{"answer":"NEW","clue":"Recently made","score":94},{"answer":"NOW","clue":"At this moment","score":94},{"answer":"OAK","clue":"Tree with acorns","score":84},{"answer":"OLD","clue":"Not new","score":94},{"answer":"ONE","clue":"First counting number","score":94},{"answer":"OUR","clue":"Belonging to us","score":92},{"answer":"OUT","clue":"Not inside","score":94},{"answer":"PEN","clue":"Writing tool","score":92},{"answer":"PET","clue":"Household companion","score":90},{"answer":"PIE","clue":"Crusted dessert","score":88},{"answer":"PIG","clue":"Farm animal with a snout","score":86},{"answer":"POT","clue":"Cooking vessel","score":88},{"answer":"RED","clue":"Color of a stop sign","score":92},{"answer":"RUN","clue":"Move quickly on foot","score":94},{"answer":"SAD","clue":"Unhappy","score":92},{"answer":"SAW","clue":"Cutting tool","score":86},{"answer":"SEA","clue":"Large body of salt water","score":90},{"answer":"SEE","clue":"Use your eyes","score":94},{"answer":"SHE","clue":"Feminine pronoun","score":92},{"answer":"SKY","clue":"Where clouds drift","score":90},{"answer":"SON","clue":"Male child","score":90},{"answer":"SUN","clue":"Daytime star","score":94},{"answer":"TEA","clue":"Steeped drink","score":90},{"answer":"TEN","clue":"Five plus five","score":92},{"answer":"THE","clue":"Definite article","score":95},{"answer":"TIE","clue":"Neckwear or a draw","score":88},{"answer":"TOP","clue":"Highest part","score":92},{"answer":"TOY","clue":"Child's plaything","score":90},{"answer":"TRY","clue":"Make an attempt","score":92},{"answer":"TWO","clue":"One plus one","score":94},{"answer":"USE","clue":"Put to work","score":92},{"answer":"WAR","clue":"Armed conflict","score":84},{"answer":"WAS","clue":"Used to be","score":94},{"answer":"WAY","clue":"Route or method","score":92},{"answer":"WHO","clue":"Question word for a person","score":90},{"answer":"WHY","clue":"Question word for a reason","score":90},{"answer":"YES","clue":"Affirmative answer","score":94},{"answer":"YOU","clue":"Person being addressed","score":94},{"answer":"ABLE","clue":"Having the skill","score":92},{"answer":"ACID","clue":"Sour chemical substance","score":76},{"answer":"ACRE","clue":"Unit of land area","score":82},{"answer":"ALSO","clue":"In addition","score":94},{"answer":"AREA","clue":"Region or space","score":92},{"answer":"ARMY","clue":"Large military force","score":86},{"answer":"BABY","clue":"Very young child","score":92},{"answer":"BACK","clue":"Rear side","score":94},{"answer":"BALL","clue":"Round play object","score":94},{"answer":"BAND","clue":"Group of musicians","score":90},{"answer":"BANK","clue":"Place for money","score":90},{"answer":"BIRD","clue":"Feathered flier","score":90},{"answer":"BLUE","clue":"Color of a clear sky","score":92},{"answer":"BOAT","clue":"Small watercraft","score":90},{"answer":"BOLD","clue":"Brave or heavy-faced","score":86},{"answer":"BOOK","clue":"Bound pages","score":94},{"answer":"BORN","clue":"Brought into life","score":90},{"answer":"BOWL","clue":"Rounded dish","score":88},{"answer":"CARD","clue":"Greeting or playing rectangle","score":90},{"answer":"CARE","clue":"Concern or attention","score":92},{"answer":"CITY","clue":"Large town","score":92},{"answer":"CLAY","clue":"Moldable earth","score":82},{"answer":"COIN","clue":"Small metal money","score":88},{"answer":"COLD","clue":"Low in temperature","score":94},{"answer":"COOK","clue":"Prepare food","score":92},{"answer":"COOL","clue":"Somewhat cold","score":92},{"answer":"DARK","clue":"Without much light","score":92},{"answer":"DAWN","clue":"First light of day","score":88},{"answer":"DEEP","clue":"Far below the surface","score":90},{"answer":"DOOR","clue":"Room entrance","score":94},{"answer":"DUST","clue":"Fine dry particles","score":86},{"answer":"EASY","clue":"Not difficult","score":94},{"answer":"EAST","clue":"Sunrise direction","score":92},{"answer":"EVEN","clue":"Divisible by two","score":90},{"answer":"FAIR","clue":"Just or carnival-like","score":88},{"answer":"FARM","clue":"Place with crops","score":90},{"answer":"FAST","clue":"Quick","score":94},{"answer":"FINE","clue":"Okay or delicate","score":92},{"answer":"FIRE","clue":"Flames and heat","score":94},{"answer":"FISH","clue":"Aquatic animal","score":90},{"answer":"FOOD","clue":"Something to eat","score":94},{"answer":"FREE","clue":"Costing nothing","score":92},{"answer":"GAME","clue":"Form of play","score":92},{"answer":"GIFT","clue":"Present","score":90},{"answer":"GIRL","clue":"Young female","score":90},{"answer":"GOLD","clue":"Precious yellow metal","score":88},{"answer":"GOOD","clue":"Not bad","score":96},{"answer":"HAND","clue":"Part with fingers","score":94},{"answer":"HARD","clue":"Not easy","score":92},{"answer":"HILL","clue":"Small mountain","score":88},{"answer":"HOME","clue":"Place where one lives","score":96},{"answer":"HOPE","clue":"Wish with confidence","score":92},{"answer":"IDEA","clue":"Thought or concept","score":94},{"answer":"IRON","clue":"Metal used in steel","score":86},{"answer":"KING","clue":"Male monarch","score":88},{"answer":"LAKE","clue":"Inland body of water","score":90},{"answer":"LAND","clue":"Solid ground","score":92},{"answer":"LATE","clue":"After the expected time","score":92},{"answer":"LEAF","clue":"Flat part of a plant","score":88},{"answer":"LEFT","clue":"Opposite of right","score":92},{"answer":"LIFE","clue":"State of being alive","score":94},{"answer":"LINE","clue":"Long narrow mark","score":94},{"answer":"LION","clue":"Large wild cat","score":86},{"answer":"LONG","clue":"Not short","score":94},{"answer":"LOVE","clue":"Deep affection","score":94},{"answer":"MADE","clue":"Created","score":92},{"answer":"MAIN","clue":"Most important","score":92},{"answer":"MIND","clue":"Seat of thought","score":90},{"answer":"MOON","clue":"Earth's natural satellite","score":92},{"answer":"NAME","clue":"What something is called","score":96},{"answer":"NEAR","clue":"Close by","score":94},{"answer":"NEED","clue":"Require","score":94},{"answer":"OPEN","clue":"Not closed","score":94},{"answer":"PAGE","clue":"Sheet in a book","score":92},{"answer":"PARK","clue":"Public green space","score":90},{"answer":"PATH","clue":"Walking route","score":90},{"answer":"PLAY","clue":"Take part in a game","score":94},{"answer":"POOL","clue":"Place to swim","score":90},{"answer":"RAIN","clue":"Water falling from clouds","score":92},{"answer":"READ","clue":"Look at words","score":94},{"answer":"ROAD","clue":"Route for cars","score":92},{"answer":"ROCK","clue":"Stone or music style","score":88},{"answer":"ROOM","clue":"Space inside a building","score":94},{"answer":"ROSE","clue":"Fragrant flower","score":88},{"answer":"SAFE","clue":"Not in danger","score":92},{"answer":"SAND","clue":"Beach grains","score":90},{"answer":"SEED","clue":"Start of a plant","score":90},{"answer":"SHIP","clue":"Large watercraft","score":88},{"answer":"SIDE","clue":"Edge or surface","score":92},{"answer":"SIGN","clue":"Posted notice","score":90},{"answer":"SNOW","clue":"Frozen flakes","score":90},{"answer":"STAR","clue":"Point of light in the night sky","score":92},{"answer":"STEP","clue":"Single pace","score":92},{"answer":"TEAM","clue":"Group on the same side","score":92},{"answer":"TREE","clue":"Tall plant with a trunk","score":92},{"answer":"TRUE","clue":"Not false","score":94},{"answer":"TURN","clue":"Chance to act","score":92},{"answer":"WARM","clue":"Neither cold nor hot","score":92},{"answer":"WEST","clue":"Sunset direction","score":90},{"answer":"WIND","clue":"Moving air","score":90},{"answer":"WISE","clue":"Showing good judgment","score":88},{"answer":"WORD","clue":"Unit of language","score":94},{"answer":"WORK","clue":"Effort or job","score":94},{"answer":"HEART","clue":"It beats in your chest","score":95},{"answer":"EMBER","clue":"Glowing piece left after a fire","score":82},{"answer":"ABUSE","clue":"Treat cruelly or misuse","score":70},{"answer":"RESIN","clue":"Sticky tree secretion","score":75},{"answer":"TREND","clue":"General direction things are moving","score":88},{"answer":"SATOR","clue":"First word of an ancient Latin word square","score":45},{"answer":"AREPO","clue":"Second word of an ancient Latin word square","score":35},{"answer":"TENET","clue":"A principle or belief","score":86},{"answer":"OPERA","clue":"A dramatic work set to music","score":82},{"answer":"ROTAS","clue":"Turns or schedules, in British usage","score":50},{"answer":"AALII","clue":"A tropical shrub or small tree","score":20},{"answer":"ABORD","clue":"To approach or accost, archaically","score":18},{"answer":"LOYAL","clue":"Faithful and devoted","score":90},{"answer":"IRATE","clue":"Very angry","score":84},{"answer":"IDLER","clue":"One avoiding work","score":72},{"answer":"PLANT","clue":"A living thing with roots","score":85},{"answer":"RIVER","clue":"Natural flowing water","score":84},{"answer":"ORBIT","clue":"Path around a planet","score":82},{"answer":"CLOUD","clue":"White shape in the sky","score":80},{"answer":"STONE","clue":"Small piece of rock","score":80},{"answer":"BRAVE","clue":"Showing courage","score":79},{"answer":"LIGHT","clue":"Opposite of dark","score":88},{"answer":"MUSIC","clue":"Organized sound","score":86},{"answer":"OCEAN","clue":"A vast body of salt water","score":84},{"answer":"FIELD","clue":"Open land","score":78},{"answer":"BLAST","clue":"A sudden burst or explosion","score":95},{"answer":"LUNCH","clue":"A midday meal","score":95},{"answer":"ANGER","clue":"A strong feeling of displeasure","score":95},{"answer":"SCENE","clue":"A place where action happens","score":95},{"answer":"THREE","clue":"One more than two","score":95},{"answer":"THREW","clue":"Sent something through the air","score":92},{"answer":"GARDEN","clue":"Place for flowers and vegetables","score":88},{"answer":"PLANET","clue":"World orbiting a star","score":86},{"answer":"BRIDGE","clue":"Structure over water or a road","score":84},{"answer":"PUZZLE","clue":"Brain-teasing problem","score":82},{"answer":"SILVER","clue":"Shiny gray precious metal","score":82},{"answer":"FOREST","clue":"Large wooded area","score":84},{"answer":"CASTLE","clue":"Fortified royal residence","score":78},{"answer":"ORANGE","clue":"Citrus fruit or its color","score":86},{"answer":"MARKET","clue":"Place to buy and sell","score":86},{"answer":"WINDOW","clue":"Glass opening in a wall","score":88},{"answer":"STREAM","clue":"Small flowing body of water","score":84},{"answer":"CIRCLE","clue":"Perfectly round shape","score":84},{"answer":"POCKET","clue":"Small sewn pouch","score":82},{"answer":"CAMERA","clue":"Device for taking pictures","score":86},{"answer":"LETTER","clue":"Written message or alphabet symbol","score":88},{"answer":"BRIGHT","clue":"Full of light","score":88},{"answer":"CANDLE","clue":"Wax light source","score":82},{"answer":"ROCKET","clue":"Vehicle launched into space","score":80},{"answer":"MORNING","clue":"Early part of the day","score":90},{"answer":"EVENING","clue":"Later part of the day","score":88},{"answer":"LIBRARY","clue":"Place to borrow books","score":86},{"answer":"MOUNTAIN","clue":"Very high natural rise","score":84},{"answer":"PAINTING","clue":"Artwork made with brushes","score":82},{"answer":"NOTEBOOK","clue":"Bound pages for writing","score":84},{"answer":"TREASURE","clue":"Valuable hidden collection","score":78},{"answer":"SANDWICH","clue":"Food between slices of bread","score":88},{"answer":"ELEPHANT","clue":"Huge animal with a trunk","score":76},{"answer":"RAINBOW","clue":"Colorful arc after rain","score":86},{"answer":"HARMONY","clue":"Pleasant musical agreement","score":80},{"answer":"JOURNEY","clue":"Long trip","score":84},{"answer":"KITCHEN","clue":"Room for cooking","score":90},{"answer":"BALLOON","clue":"Inflated party decoration","score":84},{"answer":"DIAMOND","clue":"Hard gemstone","score":78},{"answer":"FREEDOM","clue":"State of being free","score":82},{"answer":"HORIZON","clue":"Line where sky meets land","score":80},{"answer":"MYSTERY","clue":"Something not yet explained","score":76},{"answer":"PICTURE","clue":"Image or photograph","score":88},{"answer":"STATION","clue":"Transit stop","score":84},{"answer":"THEATER","clue":"Place for plays or movies","score":84},{"answer":"VILLAGE","clue":"Small community","score":82},{"answer":"WEATHER","clue":"Outdoor conditions","score":88},{"answer":"WONDER","clue":"Feeling of amazement","score":82},{"answer":"ANCHOR","clue":"Ship-holding weight","score":78},{"answer":"BREEZE","clue":"Gentle wind","score":86},{"answer":"BUTTON","clue":"Small fastener","score":86},{"answer":"CARPET","clue":"Floor covering","score":84},{"answer":"DESERT","clue":"Dry sandy region","score":80},{"answer":"FLOWER","clue":"Blooming plant part","score":88},{"answer":"GUITAR","clue":"Six-string instrument","score":84},{"answer":"HAMMER","clue":"Tool for nails","score":84},{"answer":"ISLAND","clue":"Land surrounded by water","score":84},{"answer":"JACKET","clue":"Short coat","score":84},{"answer":"LADDER","clue":"Climbing tool with rungs","score":82},{"answer":"MAGNET","clue":"Object that attracts iron","score":80},{"answer":"NEEDLE","clue":"Tiny sewing tool","score":78},{"answer":"PARADE","clue":"Public procession","score":82},{"answer":"PENCIL","clue":"Erasable writing tool","score":88},{"answer":"PIRATE","clue":"Seafaring robber","score":76},{"answer":"SCHOOL","clue":"Place for learning","score":92},{"answer":"SPIDER","clue":"Eight-legged web spinner","score":76},{"answer":"TICKET","clue":"Pass for entry","score":86},{"answer":"TUNNEL","clue":"Passage underground","score":82},{"answer":"WALLET","clue":"Pocket money holder","score":84},{"answer":"YELLOW","clue":"Color of lemons","score":88},{"answer":"CROSSWORDS","clue":"Puzzles with across and down answers","score":88},{"answer":"WONDERLAND","clue":"A place full of marvels","score":76},{"answer":"BRIGHTNESS","clue":"Amount of light","score":80},{"answer":"OCEANFRONT","clue":"Area beside the sea","score":80},{"answer":"STARGAZING","clue":"Watching the night sky","score":82},{"answer":"MEADOWLARK","clue":"Songbird of open fields","score":68},{"answer":"THUNDERING","clue":"Making a loud rumbling sound","score":74},{"answer":"HARVESTERS","clue":"People or machines gathering crops","score":72},{"answer":"RIVERSTONE","clue":"Smooth rock from flowing water","score":74},{"answer":"LIGHTHOUSE","clue":"Coastal tower with a warning beam","score":82},{"answer":"ADVENTURES","clue":"Exciting experiences","score":80},{"answer":"BLACKBOARD","clue":"Classroom writing surface","score":78},{"answer":"BUTTERFLY","clue":"Colorful winged insect","score":82},{"answer":"CHOCOLATE","clue":"Sweet treat made from cacao","score":86},{"answer":"DISCOVERY","clue":"Act of finding something new","score":82},{"answer":"EVERGREEN","clue":"Tree that keeps its leaves","score":80},{"answer":"FIREWORKS","clue":"Bright explosions in the sky","score":84},{"answer":"GRAPEFRUIT","clue":"Large tart citrus fruit","score":78},{"answer":"HEADPHONES","clue":"Wearable listening device","score":84},{"answer":"IMAGINARY","clue":"Existing only in thought","score":76},{"answer":"JELLYFISH","clue":"Sea creature with trailing tentacles","score":74},{"answer":"KEYBOARD","clue":"Computer typing panel","score":88},{"answer":"LANDSCAPE","clue":"View of natural scenery","score":82},{"answer":"MOONLIGHT","clue":"Glow from Earth's satellite","score":84},{"answer":"NIGHTFALL","clue":"Arrival of evening darkness","score":80},{"answer":"OVERCOAT","clue":"Heavy outer garment","score":76},{"answer":"PINEAPPLE","clue":"Tropical fruit with spiky skin","score":82},{"answer":"QUESTION","clue":"Something asked","score":86},{"answer":"RAINDROPS","clue":"Individual bits of falling water","score":84},{"answer":"SUNFLOWER","clue":"Tall yellow bloom","score":86},{"answer":"TELESCOPE","clue":"Instrument for viewing distant objects","score":80},{"answer":"UMBRELLA","clue":"Rain shield","score":88},{"answer":"VEGETABLE","clue":"Edible plant part","score":86},{"answer":"WATERFALL","clue":"River dropping over a cliff","score":82},{"answer":"XYLOPHONE","clue":"Percussion instrument with bars","score":70},{"answer":"YESTERDAY","clue":"The day before today","score":86},{"answer":"ZIGZAGGING","clue":"Moving in sharp turns","score":68},{"answer":"ABOUT","clue":"Concerning","score":92},{"answer":"EVENT","clue":"Something that happens","score":90},{"answer":"DANCE","clue":"Move rhythmically to music","score":90},{"answer":"AHEAD","clue":"In front","score":88},{"answer":"TITLE","clue":"Name of a work","score":86},{"answer":"SCALE","clue":"Series of marks used for measuring","score":84},{"answer":"ANGRY","clue":"Feeling strong displeasure","score":82},{"answer":"AMONG","clue":"Surrounded by","score":78},{"answer":"NOR","clue":"And not","score":72},{"answer":"SCOPE","clue":"Range or extent","score":76},{"answer":"GUIDE","clue":"Person or thing that leads","score":82},{"answer":"READY","clue":"Prepared","score":88},{"answer":"SUGAR","clue":"Sweet kitchen staple","score":82},{"answer":"PAD","clue":"Cushioned writing surface","score":76},{"answer":"ENEMY","clue":"Opponent","score":76},{"answer":"URBAN","clue":"Related to a city","score":72},{"answer":"ALL","clue":"The whole amount","score":88},{"answer":"STAIR","clue":"One step in a flight","score":80},{"answer":"INK","clue":"Fluid used for writing","score":74},{"answer":"TOKEN","clue":"Small symbolic item","score":74},{"answer":"BLANK","clue":"Empty space","score":76},{"answer":"RATIO","clue":"Relationship between two amounts","score":72},{"answer":"ALIKE","clue":"Similar","score":74},{"answer":"GET","clue":"Obtain","score":82},{"answer":"LAUGH","clue":"Sound of amusement","score":82},{"answer":"STATE","clue":"Condition or government unit","score":84},{"answer":"ALOE","clue":"Soothing plant gel","score":78},{"answer":"ARCH","clue":"Curved support or doorway","score":74},{"answer":"BIAS","clue":"Lean toward one side","score":72},{"answer":"BOLT","clue":"Fastener or sudden dash","score":78},{"answer":"BRIM","clue":"Edge of a hat","score":76},{"answer":"CAVE","clue":"Natural hollow underground","score":80},{"answer":"CLIFF","clue":"Steep rock face","score":76},{"answer":"CODE","clue":"Set of symbols or rules","score":82},{"answer":"CORN","clue":"Yellow kernels on a cob","score":82},{"answer":"CROW","clue":"Black bird with a harsh call","score":72},{"answer":"DAMP","clue":"Slightly wet","score":78},{"answer":"DICE","clue":"Small cubes used in games","score":78},{"answer":"ECHO","clue":"Sound heard again","score":78},{"answer":"FERN","clue":"Leafy plant without flowers","score":74},{"answer":"FIZZ","clue":"Bubbly sound","score":66},{"answer":"FOLD","clue":"Bend over on itself","score":78},{"answer":"FORK","clue":"Utensil with prongs","score":82},{"answer":"GLOW","clue":"Soft steady light","score":82},{"answer":"GOAL","clue":"Target to reach","score":84},{"answer":"GRIN","clue":"Wide smile","score":82},{"answer":"HARP","clue":"Stringed instrument with a frame","score":72},{"answer":"HAZE","clue":"Light mist in the air","score":70},{"answer":"HIVE","clue":"Home for bees","score":76},{"answer":"JADE","clue":"Green ornamental stone","score":68},{"answer":"KITE","clue":"Toy flown on a string","score":80},{"answer":"LAMP","clue":"Light on a table","score":82},{"answer":"LAVA","clue":"Molten rock from a volcano","score":72},{"answer":"LENS","clue":"Curved glass for focusing light","score":78},{"answer":"LIME","clue":"Small green citrus fruit","score":80},{"answer":"LOFT","clue":"Upper room or storage space","score":72},{"answer":"MIST","clue":"Fine spray or fog","score":78},{"answer":"MOLD","clue":"Shape or fuzzy growth","score":72},{"answer":"MOSS","clue":"Soft green plant on rocks","score":74},{"answer":"NOTE","clue":"Short written message","score":84},{"answer":"PACE","clue":"Walking speed","score":78},{"answer":"PEAR","clue":"Sweet fruit with a narrow top","score":80},{"answer":"PIER","clue":"Platform reaching into water","score":76},{"answer":"POND","clue":"Small body of still water","score":80},{"answer":"RAFT","clue":"Flat floating platform","score":74},{"answer":"SAIL","clue":"Canvas that catches wind","score":80},{"answer":"SOIL","clue":"Earth where plants grow","score":82},{"answer":"TIDE","clue":"Regular rise and fall of the sea","score":78},{"answer":"VASE","clue":"Container for flowers","score":78},{"answer":"VEIL","clue":"Thin face covering","score":72},{"answer":"VINE","clue":"Climbing plant stem","score":76},{"answer":"WAVE","clue":"Moving ridge on water","score":82},{"answer":"WING","clue":"Part used for flying","score":82},{"answer":"YARD","clue":"Outdoor area by a house","score":80},{"answer":"ZONE","clue":"Marked area or region","score":78},{"answer":"ACTOR","clue":"Person performing a role","score":78},{"answer":"ALERT","clue":"Quick to notice danger","score":80},{"answer":"ARROW","clue":"Pointed sign or projectile","score":78},{"answer":"BAKER","clue":"Person who makes bread","score":82},{"answer":"BEACH","clue":"Sandy shore","score":84},{"answer":"BERRY","clue":"Small juicy fruit","score":80},{"answer":"BLADE","clue":"Flat cutting edge","score":78},{"answer":"BREAD","clue":"Loaf food made from flour","score":84},{"answer":"BROOM","clue":"Tool for sweeping","score":82},{"answer":"CABIN","clue":"Small simple house","score":78},{"answer":"CABLE","clue":"Thick wire or cord","score":76},{"answer":"CANOE","clue":"Narrow paddle boat","score":78},{"answer":"CHAIR","clue":"Seat with a back","score":84},{"answer":"CHALK","clue":"Soft writing stick for boards","score":78},{"answer":"CHESS","clue":"Board game with kings","score":80},{"answer":"CHILI","clue":"Spicy stew or pepper","score":76},{"answer":"CROWN","clue":"Royal headwear","score":78},{"answer":"DELTA","clue":"River mouth with branching land","score":70},{"answer":"DREAM","clue":"Story seen while sleeping","score":82},{"answer":"DRIFT","clue":"Move slowly along","score":76},{"answer":"EARTH","clue":"Our planet","score":82},{"answer":"FENCE","clue":"Barrier around a yard","score":80},{"answer":"FLAME","clue":"Bright part of a fire","score":80},{"answer":"FLOUR","clue":"Powder used for baking","score":78},{"answer":"FROST","clue":"Thin ice on a cold surface","score":78},{"answer":"GIANT","clue":"Very large being","score":76},{"answer":"GLASS","clue":"Clear material in windows","score":80},{"answer":"GLOVE","clue":"Covering for a hand","score":80},{"answer":"GRASS","clue":"Green lawn covering","score":84},{"answer":"HONEY","clue":"Sweet food made by bees","score":82},{"answer":"HORSE","clue":"Riding animal","score":82},{"answer":"JUICE","clue":"Drink squeezed from fruit","score":80},{"answer":"KNIFE","clue":"Tool with a sharp blade","score":76},{"answer":"LAYER","clue":"One level in a stack","score":76},{"answer":"LEMON","clue":"Sour yellow fruit","score":82},{"answer":"LODGE","clue":"Small rustic place to stay","score":72},{"answer":"MAGIC","clue":"Tricks that seem impossible","score":78},{"answer":"METAL","clue":"Hard material such as iron","score":78},{"answer":"PAINT","clue":"Colored coating for walls","score":82},{"answer":"PEACH","clue":"Soft fruit with a pit","score":80},{"answer":"PILOT","clue":"Person who flies a plane","score":80},{"answer":"PLATE","clue":"Flat dish for food","score":84},{"answer":"PRIDE","clue":"Feeling of satisfaction","score":76},{"answer":"RANCH","clue":"Large farm with animals","score":76},{"answer":"RAVEN","clue":"Large black bird","score":72},{"answer":"RULER","clue":"Tool for measuring straight lines","score":80},{"answer":"SHAPE","clue":"Form or outline","score":82},{"answer":"SHELL","clue":"Hard outer covering","score":78},{"answer":"SHORE","clue":"Land beside water","score":82},{"answer":"SKATE","clue":"Glide on ice or wheels","score":78},{"answer":"SMILE","clue":"Happy expression","score":84},{"answer":"SPARK","clue":"Tiny flash from fire","score":78},{"answer":"SPOON","clue":"Utensil with a bowl-shaped end","score":82},{"answer":"STORM","clue":"Severe weather","score":82},{"answer":"TRAIN","clue":"Rail vehicle","score":84},{"answer":"TRAIL","clue":"Path through nature","score":80},{"answer":"TRUNK","clue":"Tree's main stem","score":78},{"answer":"VOICE","clue":"Sound made when speaking","score":82},{"answer":"WHEAT","clue":"Grain used to make flour","score":78},{"answer":"WHEEL","clue":"Round part that turns","score":82},{"answer":"WORLD","clue":"The earth and its people","score":82},{"answer":"BAKERY","clue":"Place that sells bread and cakes","score":80},{"answer":"BANANA","clue":"Long yellow fruit","score":82},{"answer":"BASKET","clue":"Woven container","score":78},{"answer":"BOTTLE","clue":"Container with a narrow neck","score":80},{"answer":"COFFEE","clue":"Brewed morning drink","score":78},{"answer":"COOKIE","clue":"Small sweet baked treat","score":82},{"answer":"DOCTOR","clue":"Person trained to treat illness","score":82},{"answer":"FABRIC","clue":"Material for making clothes","score":78},{"answer":"FARMER","clue":"Person who grows crops","score":82},{"answer":"FRIDGE","clue":"Cold kitchen appliance","score":78},{"answer":"HARBOR","clue":"Sheltered place for boats","score":76},{"answer":"MEADOW","clue":"Open field of grass","score":78},{"answer":"MIRROR","clue":"Glass that shows a reflection","score":80},{"answer":"NAPKIN","clue":"Cloth or paper used at meals","score":76},{"answer":"PILLOW","clue":"Soft headrest for sleeping","score":82},{"answer":"SADDLE","clue":"Seat used on a horse","score":74},{"answer":"SUMMER","clue":"Warm season","score":82},{"answer":"SUNSET","clue":"Evening lowering of the sun","score":82},{"answer":"TENNIS","clue":"Racket sport with a net","score":78},{"answer":"TOMATO","clue":"Red fruit used like a vegetable","score":80},{"answer":"TURTLE","clue":"Shelled reptile","score":76},{"answer":"VELVET","clue":"Soft plush fabric","score":72},{"answer":"WIZARD","clue":"Magic user in stories","score":70},{"answer":"AIRPORT","clue":"Place where planes take off","score":80},{"answer":"BICYCLE","clue":"Two-wheeled pedal vehicle","score":82},{"answer":"BLANKET","clue":"Warm bed covering","score":82},{"answer":"CAPTAIN","clue":"Leader of a ship or team","score":78},{"answer":"CHICKEN","clue":"Farm bird often raised for eggs","score":78},{"answer":"COMPASS","clue":"Tool that points north","score":76},{"answer":"CRYSTAL","clue":"Clear mineral with flat faces","score":72},{"answer":"DOLPHIN","clue":"Intelligent ocean mammal","score":76},{"answer":"GARMENT","clue":"Piece of clothing","score":74},{"answer":"JOURNAL","clue":"Book for daily notes","score":76},{"answer":"KINGDOM","clue":"Land ruled by a monarch","score":74},{"answer":"MACHINE","clue":"Device with moving parts","score":78},{"answer":"PACKAGE","clue":"Wrapped parcel","score":78},{"answer":"PAINTER","clue":"Artist who uses brushes","score":80},{"answer":"SCIENCE","clue":"Study of how the world works","score":84},{"answer":"TEACHER","clue":"Person who helps students learn","score":84},{"answer":"THUNDER","clue":"Loud sound after lightning","score":78},{"answer":"TOOLBOX","clue":"Container for repair gear","score":76},{"answer":"TRAFFIC","clue":"Vehicles moving on roads","score":78},{"answer":"UNIFORM","clue":"Matching outfit for a group","score":78},{"answer":"WORKSHOP","clue":"Room for making or fixing things","score":76},{"answer":"BACKPACK","clue":"Bag carried on the shoulders","score":82},{"answer":"BASEBALL","clue":"Sport played with bats and gloves","score":82},{"answer":"BLUEBIRD","clue":"Small bird named for its color","score":74},{"answer":"CALENDAR","clue":"Chart of days and months","score":82},{"answer":"CARNIVAL","clue":"Fair with rides and games","score":78},{"answer":"FESTIVAL","clue":"Public celebration","score":78},{"answer":"FOOTBALL","clue":"Team sport played on a field","score":80},{"answer":"HOSPITAL","clue":"Place where sick people receive care","score":82},{"answer":"PASSPORT","clue":"Document for international travel","score":78},{"answer":"SQUIRREL","clue":"Bushy-tailed tree climber","score":70},{"answer":"STADIUM","clue":"Large place for sports crowds","score":78},{"answer":"VOLCANO","clue":"Mountain that can erupt","score":76},{"answer":"WATERMELON","clue":"Large green fruit with red flesh","score":80},{"answer":"WILDFLOWER","clue":"Bloom growing without planting","score":76},{"answer":"ABOUT","clue":"On the subject of","score":92},{"answer":"DANCE","clue":"Step to a beat","score":90},{"answer":"TITLE","clue":"Heading on a book cover","score":86},{"answer":"GUIDE","clue":"One who shows the way","score":82},{"answer":"READY","clue":"Set to begin","score":88},{"answer":"LAUGH","clue":"React with amusement","score":82},{"answer":"CAVE","clue":"Hollow place in a hillside","score":80},{"answer":"CODE","clue":"Instructions a computer can follow","score":82},{"answer":"FORK","clue":"Road split or table utensil","score":82},{"answer":"KITE","clue":"Wind-lifted paper toy","score":80},{"answer":"LAMP","clue":"Source of indoor light","score":82},{"answer":"WAVE","clue":"Gesture made with a hand","score":82},{"answer":"BEACH","clue":"Where waves meet sand","score":84},{"answer":"BREAD","clue":"Bakery loaf staple","score":84},{"answer":"CHAIR","clue":"Furniture for sitting","score":84},{"answer":"DREAM","clue":"Sleep-time imagining","score":82},{"answer":"GRASS","clue":"What covers many lawns","score":84},{"answer":"TRAIN","clue":"Vehicle that runs on rails","score":84},{"answer":"BANANA","clue":"Fruit often peeled from the top","score":82},{"answer":"TEACHER","clue":"Classroom instructor","score":84}];
+const SEEDS = [{"size":5,"difficulty":"easy","sourceName":"easy-asymmetric-5-a","solutionRows":["ABOUT","H#C#I","EVENT","A#A#L","DANCE"],"clues":{"ABOUT":"Concerning","EVENT":"Something that happens","DANCE":"Move rhythmically to music","OCEAN":"A vast body of salt water","AHEAD":"In front","TITLE":"Name of a work"}},{"size":5,"difficulty":"medium","sourceName":"medium-asymmetric-5-a","solutionRows":["SCALE","#AM#Y","STONE","E#NO#","ANGRY"],"clues":{"SCALE":"Series of marks used for measuring","AM":"Before noon","STONE":"Small piece of rock","NO":"Negative answer","ANGRY":"Feeling strong displeasure","SEA":"Large body of salt water","CAT":"Common household pet","EYE":"Organ used for seeing","AMONG":"Surrounded by","NOR":"And not"}},{"size":5,"difficulty":"hard","sourceName":"hard-asymmetric-5-a","solutionRows":["SCOPE","U##AN","GUIDE","AS##M","READY"],"clues":{"SCOPE":"Range or extent","AN":"Indefinite article","GUIDE":"Person or thing that leads","AS":"In the role of","READY":"Prepared","SUGAR":"Sweet kitchen staple","PAD":"Cushioned writing surface","ENEMY":"Opponent","USE":"Put to work"}},{"size":10,"difficulty":"easy","sourceName":"easy-asymmetric-10-a","solutionRows":["ABOUT#####","H#C#I#####","EVENT#####","A#A#L#####","DANCE#####","#####SCALE","######AM#Y","#####STONE","#####E#NO#","#####ANGRY"],"clues":{"ABOUT":"Concerning","EVENT":"Something that happens","DANCE":"Move rhythmically to music","OCEAN":"A vast body of salt water","AHEAD":"In front","TITLE":"Name of a work","SCALE":"Series of marks used for measuring","AM":"Before noon","STONE":"Small piece of rock","NO":"Negative answer","ANGRY":"Feeling strong displeasure","SEA":"Large body of salt water","CAT":"Common household pet","EYE":"Organ used for seeing","AMONG":"Surrounded by","NOR":"And not"}},{"size":10,"difficulty":"medium","sourceName":"medium-asymmetric-10-a","solutionRows":["SCALE#####","#AM#Y#####","STONE#####","E#NO######","ANGRY#####","#####SCOPE","#####U##AN","#####GUIDE","#####AS##M","#####READY"],"clues":{"SCALE":"Series of marks used for measuring","AM":"Before noon","STONE":"Small piece of rock","NO":"Negative answer","ANGRY":"Feeling strong displeasure","SEA":"Large body of salt water","CAT":"Common household pet","EYE":"Organ used for seeing","AMONG":"Surrounded by","NOR":"And not","SCOPE":"Range or extent","AN":"Indefinite article","GUIDE":"Person or thing that leads","AS":"In the role of","READY":"Prepared","SUGAR":"Sweet kitchen staple","PAD":"Cushioned writing surface","ENEMY":"Opponent","USE":"Put to work"}},{"size":10,"difficulty":"hard","sourceName":"hard-asymmetric-10-a","solutionRows":["URBAN#####","#ALL######","STAIR#####","#INK######","TOKEN#####","#####BLAST","######ANT#","#####SUGAR","######GET#","#####THREE"],"clues":{"URBAN":"Related to a city","ALL":"The whole amount","STAIR":"One step in a flight","INK":"Fluid used for writing","TOKEN":"Small symbolic item","BLANK":"Empty space","RATIO":"Relationship between two amounts","ALIKE":"Similar","BLAST":"A sudden burst or explosion","ANT":"Small social insect","SUGAR":"Sweet kitchen staple","GET":"Obtain","THREE":"One more than two","ANGER":"Strong displeasure","LAUGH":"Sound of amusement","STATE":"Condition or government unit"}},{"size":15,"difficulty":"easy","sourceName":"easy-asymmetric-15-a","solutionRows":["ABOUT##########","H#C#I##########","EVENT##########","A#A#L##########","DANCE##########","#####SCALE#####","######AM#Y#####","#####STONE#####","#####E#NO######","#####ANGRY#####","##########SCOPE","##########U##AN","##########GUIDE","##########AS##M","##########READY"],"clues":{"ABOUT":"Concerning","EVENT":"Something that happens","DANCE":"Move rhythmically to music","OCEAN":"A vast body of salt water","AHEAD":"In front","TITLE":"Name of a work","SCALE":"Series of marks used for measuring","AM":"Before noon","STONE":"Small piece of rock","NO":"Negative answer","ANGRY":"Feeling strong displeasure","SEA":"Large body of salt water","CAT":"Common household pet","EYE":"Organ used for seeing","AMONG":"Surrounded by","NOR":"And not","SCOPE":"Range or extent","AN":"Indefinite article","GUIDE":"Person or thing that leads","AS":"In the role of","READY":"Prepared","SUGAR":"Sweet kitchen staple","PAD":"Cushioned writing surface","ENEMY":"Opponent","USE":"Put to work"}},{"size":15,"difficulty":"medium","sourceName":"medium-asymmetric-15-a","solutionRows":["SCALE##########","#AM#Y##########","STONE##########","E#NO###########","ANGRY##########","#####SCOPE#####","#####U##AN#####","#####GUIDE#####","#####AS##M#####","#####READY#####","##########URBAN","###########ALL#","##########STAIR","###########INK#","##########TOKEN"],"clues":{"SCALE":"Series of marks used for measuring","AM":"Before noon","STONE":"Small piece of rock","NO":"Negative answer","ANGRY":"Feeling strong displeasure","SEA":"Large body of salt water","CAT":"Common household pet","EYE":"Organ used for seeing","AMONG":"Surrounded by","NOR":"And not","SCOPE":"Range or extent","AN":"Indefinite article","GUIDE":"Person or thing that leads","AS":"In the role of","READY":"Prepared","SUGAR":"Sweet kitchen staple","PAD":"Cushioned writing surface","ENEMY":"Opponent","USE":"Put to work","URBAN":"Related to a city","ALL":"The whole amount","STAIR":"One step in a flight","INK":"Fluid used for writing","TOKEN":"Small symbolic item","BLANK":"Empty space","RATIO":"Relationship between two amounts","ALIKE":"Similar"}},{"size":15,"difficulty":"hard","sourceName":"hard-asymmetric-15-a","solutionRows":["SCALE##########","#AM#Y##########","STONE##########","E#NO###########","ANGRY##########","#####URBAN#####","######ALL######","#####STAIR#####","######INK######","#####TOKEN#####","##########BLAST","###########ANT#","##########SUGAR","###########GET#","##########THREE"],"clues":{"SCALE":"Series of marks used for measuring","AM":"Before noon","STONE":"Small piece of rock","NO":"Negative answer","ANGRY":"Feeling strong displeasure","SEA":"Large body of salt water","CAT":"Common household pet","EYE":"Organ used for seeing","AMONG":"Surrounded by","NOR":"And not","URBAN":"Related to a city","ALL":"The whole amount","STAIR":"One step in a flight","INK":"Fluid used for writing","TOKEN":"Small symbolic item","BLANK":"Empty space","RATIO":"Relationship between two amounts","ALIKE":"Similar","BLAST":"A sudden burst or explosion","ANT":"Small social insect","SUGAR":"Sweet kitchen staple","GET":"Obtain","THREE":"One more than two","ANGER":"Strong displeasure","LAUGH":"Sound of amusement","STATE":"Condition or government unit"}}];
+
+/* ================= Utilities ================= */
+const key = (r, c) => r + "," + c;
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rng) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/* ================= Dictionary ================= */
+const Difficulty = {
+  easy: { range: [70, 100], rank: (s) => 100 - s },
+  medium: { range: [35, 100], rank: (s) => Math.abs(62 - s) },
+  hard: { range: [0, 100], rank: (s) => s },
+};
+const DIFF_TITLES = { easy: "Easy", medium: "Medium", hard: "Hard" };
+function allows(diff, score) {
+  const [lo, hi] = Difficulty[diff].range;
+  return score >= lo && score <= hi;
+}
+
+const Dictionary = (function build() {
+  const byAnswer = new Map();
+  const cluesByAnswer = new Map();
+  for (const e of ENTRIES) {
+    const ans = (e.answer || "").toUpperCase().replace(/[^A-Z]/g, "");
+    if (!ans) continue;
+    const clue = (e.clue || "").trim();
+    const prev = byAnswer.get(ans);
+    if (!prev || e.score > prev.score || (e.score === prev.score && clue < prev.clue)) {
+      byAnswer.set(ans, { answer: ans, clue, score: e.score });
+    }
+    if (!cluesByAnswer.has(ans)) cluesByAnswer.set(ans, []);
+    const list = cluesByAnswer.get(ans);
+    if (clue && !list.includes(clue)) list.push(clue);
+  }
+  const entries = [...byAnswer.values()];
+  const byLength = new Map();
+  for (const e of entries) {
+    const L = e.answer.length;
+    if (!byLength.has(L)) byLength.set(L, []);
+    byLength.get(L).push(e);
+  }
+  for (const list of byLength.values()) {
+    list.sort((a, b) => (b.score - a.score) || (a.answer < b.answer ? -1 : 1));
+  }
+  return {
+    entries,
+    entryFor: (a) => byAnswer.get(a.toUpperCase()),
+    clueFor: (a) => {
+      const list = cluesByAnswer.get(a.toUpperCase());
+      return (list && list[0]) || (a.length + "-letter crossword answer");
+    },
+    clueBank: (answers) => {
+      const out = {};
+      for (const a of answers) out[a] = Dictionary.clueFor(a);
+      return out;
+    },
+    // entries matching a length with constraints {index:char}, excluding used
+    match: (length, constraints, used, diff) => {
+      const pool = byLength.get(length) || [];
+      const cons = Object.entries(constraints);
+      const res = [];
+      for (const e of pool) {
+        if (used.has(e.answer)) continue;
+        if (diff && !allows(diff, e.score)) continue;
+        let ok = true;
+        for (const [i, ch] of cons) { if (e.answer[i] !== ch) { ok = false; break; } }
+        if (ok) res.push(e);
+      }
+      return res;
+    },
+  };
+})();
+
+/* ================= Puzzle model ================= */
+function makePuzzle(solutionRows, clueBank) {
+  const size = solutionRows.length;
+  const letters = new Map();   // "r,c" -> letter
+  for (let r = 0; r < size; r++) {
+    const row = solutionRows[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch !== "#" && ch !== "_") letters.set(key(r, c), ch.toUpperCase());
+    }
+  }
+  const has = (r, c) => letters.has(key(r, c));
+  const isAcrossStart = (r, c) => has(r, c) && !has(r, c - 1) && has(r, c + 1);
+  const isDownStart = (r, c) => has(r, c) && !has(r - 1, c) && has(r + 1, c);
+
+  const numbers = new Map();
+  let n = 1;
+  for (let r = 0; r < size; r++)
+    for (let c = 0; c < size; c++)
+      if (has(r, c) && (isAcrossStart(r, c) || isDownStart(r, c))) numbers.set(key(r, c), n++);
+
+  function entries(dir) {
+    const clues = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const start = dir === "across" ? isAcrossStart(r, c) : isDownStart(r, c);
+        if (!start || !numbers.has(key(r, c))) continue;
+        const cells = [];
+        let cr = r, cc = c;
+        while (has(cr, cc)) {
+          cells.push({ row: cr, col: cc });
+          if (dir === "across") cc++; else cr++;
+        }
+        if (cells.length <= 1) continue;
+        const answer = cells.map((p) => letters.get(key(p.row, p.col))).join("");
+        clues.push({
+          number: numbers.get(key(r, c)),
+          answer,
+          text: clueBank[answer] || Dictionary.clueFor(answer),
+          cells,
+          id: numbers.get(key(r, c)) + "-" + answer + "-" + dir,
+        });
+      }
+    }
+    return clues;
+  }
+
+  const across = entries("across");
+  const down = entries("down");
+
+  return {
+    size, letters, across, down,
+    isPlayable: (r, c) => r >= 0 && r < size && c >= 0 && c < size && has(r, c),
+    number: (r, c) => numbers.get(key(r, c)),
+    letterAt: (r, c) => letters.get(key(r, c)),
+    solution: () => {
+      const o = {};
+      for (const [k, v] of letters) o[k] = v;
+      return o;
+    },
+    cluesFor: (dir) => (dir === "across" ? across : down),
+    clueContaining: (r, c, dir) =>
+      (dir === "across" ? across : down).find((cl) => cl.cells.some((p) => p.row === r && p.col === c)) || null,
+    answerCells: (r, c, dir) => {
+      const cl = (dir === "across" ? across : down).find((cl) => cl.cells.some((p) => p.row === r && p.col === c));
+      return cl ? cl.cells : [];
+    },
+    firstPlayable: () => {
+      for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (has(r, c)) return { row: r, col: c };
+      return { row: 0, col: 0 };
+    },
+    check: (answers) => {
+      let missing = 0, wrong = 0;
+      for (const [k, v] of letters) {
+        const a = answers.get(k);
+        if (!a) { missing++; continue; }
+        if (a.toUpperCase() !== v) wrong++;
+      }
+      if (missing > 0) return { kind: "incomplete", missing };
+      if (wrong === 0) return { kind: "correct" };
+      return { kind: "incorrect", wrong };
+    },
+    nextCoordinate: (r, c, dir) => {
+      const list = dir === "across" ? across : down;
+      const ci = list.findIndex((cl) => cl.cells.some((p) => p.row === r && p.col === c));
+      if (ci < 0) return null;
+      const cells = list[ci].cells;
+      const ii = cells.findIndex((p) => p.row === r && p.col === c);
+      if (ii + 1 < cells.length) return cells[ii + 1];
+      if (ci + 1 < list.length) return list[ci + 1].cells[0];
+      return list[0].cells[0];
+    },
+  };
+}
+
+/* ================= Template library ================= */
+const TEMPLATES = [
+  { size: 5, difficulty: "easy", rows: ["_____", "#__#_", "_____", "_#__#", "_____"], density: 1 },
+  { size: 5, difficulty: "medium", rows: ["_____", "_##__", "_____", "__##_", "_____"], density: 2 },
+  { size: 5, difficulty: "hard", rows: ["_____", "#__##", "_____", "##__#", "_____"], density: 3 },
+  { size: 10, difficulty: "easy", rows: ["_____#####","#__#_#####","_____#####","_#__######","__________","#####_____","#####_##__","#####_____","######__#_","#####_____"], density: 1 },
+  { size: 10, difficulty: "medium", rows: ["_____##___","__##___#__","__________","##___##___","__________","___##___##","__________","__#___##__","___##_____","##########"], density: 2 },
+  { size: 10, difficulty: "hard", rows: ["__________","__##___#__","___##_____","__________","##___##___","___##___##","__________","_____##___","__#___##__","__________"], density: 3 },
+  { size: 15, difficulty: "easy", rows: ["_____##########","#__#_##########","_____##########","_#__###########","__________#####","#####_____#####","#####_##__#####","#####_____#####","######__#_#####","#####__________","##########_____","###########__#_","##########_____","##########_#__#","##########_____"], density: 1 },
+  { size: 15, difficulty: "medium", rows: ["_____##___#####","__##___#__#####","__________#####","##___##___#####","__________#####","#####_____#####","#####_##__#####","#####_____#####","#####__##_##___","#####__________","##########_____","##########_#__#","##########_____","###########__#_","##########_____"], density: 2 },
+  { size: 15, difficulty: "hard", rows: ["__________#####","__##___#__#####","___##_____#####","__________#####","##___##___#####","___##___##_____","__________#__#_","_____##________","__#___##__##___","__________#####","#####__________","#####__##___#__","#####___##_____","#####__________","#######___##___"], density: 3 },
+];
+
+function templateOpen(rows, r, c, size) {
+  if (r < 0 || r >= size || c < 0 || c >= size) return false;
+  return rows[r][c] !== "#";
+}
+function parseSlots(rows, size) {
+  const slots = [];
+  let id = 0;
+  // across
+  for (let r = 0; r < size; r++) {
+    let c = 0;
+    while (c < size) {
+      if (templateOpen(rows, r, c, size) && !templateOpen(rows, r, c - 1, size)) {
+        const cells = [];
+        let cc = c;
+        while (templateOpen(rows, r, cc, size)) { cells.push({ row: r, col: cc }); cc++; }
+        if (cells.length > 1) { slots.push({ id: id++, cells }); c = cc; continue; }
+      }
+      c++;
+    }
+  }
+  // down
+  for (let c = 0; c < size; c++) {
+    let r = 0;
+    while (r < size) {
+      if (templateOpen(rows, r, c, size) && !templateOpen(rows, r - 1, c, size)) {
+        const cells = [];
+        let rr = r;
+        while (templateOpen(rows, rr, c, size)) { cells.push({ row: rr, col: c }); rr++; }
+        if (cells.length > 1) { slots.push({ id: id++, cells }); r = rr; continue; }
+      }
+      r++;
+    }
+  }
+  return slots;
+}
+function templateConnected(rows, size) {
+  const open = [];
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (templateOpen(rows, r, c, size)) open.push(key(r, c));
+  if (!open.length) return false;
+  const set = new Set(open);
+  const visited = new Set([open[0]]);
+  const q = [open[0]];
+  while (q.length) {
+    const cur = q.shift();
+    const [r, c] = cur.split(",").map(Number);
+    for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const k = key(r + dr, c + dc);
+      if (set.has(k) && !visited.has(k)) { visited.add(k); q.push(k); }
+    }
+  }
+  return visited.size === set.size;
+}
+
+/* ================= Fill solver (backtracking) ================= */
+// Fills a template's slots and returns a Map "r,c"->char (template coords), or null.
+// `used` is a Set of answers to avoid; it is mutated so callers can share it across blocks.
+function fillTemplateLetters(template, diff, rng, deadline, used) {
+  const size = template.size;
+  const rows = template.rows;
+  const slots = parseSlots(rows, size);
+  if (!slots.length) return null;
+
+  const letters = new Map(); // "r,c" -> char
+  const filled = new Set();
+
+  const validEntries = (slot) => {
+    const cons = {};
+    slot.cells.forEach((p, i) => { const v = letters.get(key(p.row, p.col)); if (v) cons[i] = v; });
+    return Dictionary.match(slot.cells.length, cons, used, diff);
+  };
+
+  function nextSlot() {
+    let best = null, bestCount = Infinity;
+    for (const s of slots) {
+      if (filled.has(s.id)) continue;
+      const cnt = validEntries(s).length;
+      if (cnt === 0) return { slot: null };
+      if (cnt < bestCount || (cnt === bestCount && best && s.cells.length > best.cells.length)) {
+        best = s; bestCount = cnt;
+      }
+    }
+    return { slot: best };
+  }
+
+  function fill() {
+    if (Date.now() > deadline) return false;
+    if (filled.size === slots.length) return true;
+    const { slot } = nextSlot();
+    if (!slot) return false;
+
+    const cands = validEntries(slot)
+      .map((e) => ({ e, r: Difficulty[diff].rank(e.score) * 1000 + Math.floor(rng() * 1000) }))
+      .sort((a, b) => (a.r - b.r) || (a.e.answer < b.e.answer ? -1 : 1))
+      .map((x) => x.e);
+
+    for (const cand of cands) {
+      const changed = [];
+      for (let i = 0; i < slot.cells.length; i++) {
+        const p = slot.cells[i];
+        const k = key(p.row, p.col);
+        if (!letters.has(k)) changed.push(k);
+        letters.set(k, cand.answer[i]);
+      }
+      filled.add(slot.id);
+      const added = !used.has(cand.answer);
+      used.add(cand.answer);
+
+      // forward check: every remaining slot still has candidates
+      let ok = true;
+      for (const s of slots) {
+        if (filled.has(s.id)) continue;
+        if (validEntries(s).length === 0) { ok = false; break; }
+      }
+      if (ok && fill()) return true;
+
+      filled.delete(slot.id);
+      if (added) used.delete(cand.answer);
+      for (const k of changed) letters.delete(k);
+    }
+    return false;
+  }
+
+  if (!fill()) return null;
+  return letters;
+}
+
+function solveTemplate(template, diff, rng, deadline) {
+  const used = new Set();
+  const letters = fillTemplateLetters(template, diff, rng, deadline, used);
+  if (!letters) return null;
+
+  const size = template.size, rows = template.rows;
+  const solutionRows = [];
+  for (let r = 0; r < size; r++) {
+    let s = "";
+    for (let c = 0; c < size; c++) {
+      s += rows[r][c] === "#" ? "#" : (letters.get(key(r, c)) || "#");
+    }
+    solutionRows.push(s);
+  }
+  const puzzle = makePuzzle(solutionRows, Dictionary.clueBank(used));
+  // validate uniqueness of answers
+  const all = [...puzzle.across, ...puzzle.down].map((c) => c.answer);
+  if (new Set(all).size !== all.length) return null;
+  return puzzle;
+}
+
+// Compose an N*5 puzzle from independent 5x5 blocks placed along the diagonal
+// (mirrors how the 10x10 / 15x15 seed puzzles stack disjoint mini-grids).
+function generateComposite(size, diff, rng, deadline) {
+  const blocks = Math.floor(size / 5);
+  if (blocks < 1 || blocks * 5 !== size) return null;
+  const patterns = TEMPLATES.filter((t) => t.size === 5);
+  if (!patterns.length) return null;
+
+  const used = new Set();
+  const grid = Array.from({ length: size }, () => Array(size).fill("#"));
+  let placed = 0;
+  for (let b = 0; b < blocks; b++) {
+    const pat = patterns[b % patterns.length];
+    const letters = fillTemplateLetters(pat, diff, rng, deadline, used);
+    if (!letters) continue;
+    const off = b * 5;
+    for (const [k, ch] of letters) {
+      const [r, c] = k.split(",").map(Number);
+      grid[off + r][off + c] = ch;
+    }
+    placed++;
+  }
+  if (placed === 0) return null;
+  return makePuzzle(grid.map((r) => r.join("")), Dictionary.clueBank(used));
+}
+
+function qualityScore(puzzle, template) {
+  const clues = [...puzzle.across, ...puzzle.down];
+  let answerScore = 0;
+  for (const c of clues) answerScore += (Dictionary.entryFor(c.answer)?.score || 0);
+  const dupPenalty = (clues.length - new Set(clues.map((c) => c.answer)).size) * 2000;
+  return answerScore + template.density * 500 + clues.length * 100 - dupPenalty;
+}
+
+/* ================= Seed fallback ================= */
+function seedPuzzle(size, diff, rng) {
+  const forSize = SEEDS.filter((s) => s.size === size);
+  if (!forSize.length) return null;
+  const order = [diff, "medium", "easy", "hard"].filter((d, i, a) => a.indexOf(d) === i);
+  for (const d of order) {
+    const matches = forSize.filter((s) => s.difficulty === d);
+    if (!matches.length) continue;
+    const pick = matches[Math.floor(rng() * matches.length)];
+    const clueBank = {};
+    for (const [a, cl] of Object.entries(pick.clues)) clueBank[a.toUpperCase()] = cl;
+    return makePuzzle(pick.solutionRows, clueBank);
+  }
+  return null;
+}
+
+/* ================= Generator entry ================= */
+function generatePuzzle(size, diff) {
+  const rng = mulberry32((Date.now() ^ (size * 131 + diff.length * 7)) >>> 0);
+  const deadline = Date.now() + 700;
+
+  // Sizes with no dedicated templates (e.g. 20x20) are composed from 5x5 blocks.
+  if (size > 15 && size % 5 === 0) {
+    const composite = generateComposite(size, diff, rng, deadline + 400);
+    if (composite) return composite;
+  }
+
+  let templates = TEMPLATES.filter((t) => t.size === size && t.difficulty === diff);
+  if (!templates.length) templates = TEMPLATES.filter((t) => t.size === size);
+  templates = shuffle(templates.filter((t) => templateConnected(t.rows, size)), rng)
+    .sort((a, b) => b.density - a.density);
+
+  let best = null, bestScore = -Infinity;
+  for (const t of templates) {
+    if (Date.now() > deadline) break;
+    const p = solveTemplate(t, diff, rng, deadline);
+    if (!p) continue;
+    const s = qualityScore(p, t);
+    if (s > bestScore) { best = p; bestScore = s; }
+  }
+  if (best) return best;
+
+  const seed = seedPuzzle(size, diff, rng);
+  if (seed) return seed;
+
+  // last resort: sample 5x5
+  return makePuzzle(
+    ["ABOUT", "H#C#I", "EVENT", "A#A#L", "DANCE"],
+    { ABOUT: "Concerning", EVENT: "Something that happens", DANCE: "Move rhythmically to music",
+      OCEAN: "A vast body of salt water", AHEAD: "In front", TITLE: "Name of a work" }
+  );
+}
+
+/* ================= App state / rendering ================= */
+const SIZES = [5, 10, 15, 20];
+const state = {
+  puzzle: null,
+  difficulty: "easy",
+  nextSize: 5,
+  nextDifficulty: "easy",
+  selected: { row: 0, col: 0 },
+  direction: "across",
+  answers: new Map(),      // "r,c" -> letter
+  check: null,
+  completed: false,
+  startedAt: Date.now(),
+};
+
+const el = {
+  board: document.getElementById("board"),
+  keyboard: document.getElementById("keyboard"),
+  across: document.getElementById("across-list"),
+  down: document.getElementById("down-list"),
+  currentClue: document.getElementById("current-clue"),
+  timer: document.getElementById("timer-text"),
+  bannerSlot: document.getElementById("banner-slot"),
+  menuBtn: document.getElementById("menu-btn"),
+  menu: document.getElementById("menu"),
+  overlay: document.getElementById("overlay"),
+  sizeSeg: document.getElementById("size-seg"),
+  diffSeg: document.getElementById("difficulty-seg"),
+  generateBtn: document.getElementById("generate-btn"),
+};
+
+const cellEls = new Map(); // "r,c" -> { el, letterEl, canvas, ctx }
+
+function sameCell(a, b) { return a && b && a.row === b.row && a.col === b.col; }
+
+function alternateDirection() { return state.direction === "across" ? "down" : "across"; }
+
+function buildBoard() {
+  const p = state.puzzle;
+  el.board.innerHTML = "";
+  cellEls.clear();
+  el.board.style.gridTemplateColumns = `repeat(${p.size}, 1fr)`;
+  el.board.style.gridTemplateRows = `repeat(${p.size}, 1fr)`;
+
+  for (let r = 0; r < p.size; r++) {
+    for (let c = 0; c < p.size; c++) {
+      const d = document.createElement("div");
+      if (!p.isPlayable(r, c)) {
+        d.className = "cell block";
+        el.board.appendChild(d);
+        continue;
+      }
+      d.className = "cell play";
+      const num = p.number(r, c);
+      if (num) {
+        const ns = document.createElement("span");
+        ns.className = "num";
+        ns.textContent = num;
+        d.appendChild(ns);
+      }
+      const letterEl = document.createElement("span");
+      letterEl.className = "letter";
+      d.appendChild(letterEl);
+
+      const canvas = document.createElement("canvas");
+      d.appendChild(canvas);
+
+      el.board.appendChild(d);
+      const rec = { el: d, letterEl, canvas, ctx: null, r, c,
+                    strokes: [], hasInk: false, recTimer: null, startedWithLetter: false, inkStart: 0 };
+      cellEls.set(key(r, c), rec);
+      attachCellInput(rec);
+    }
+  }
+  requestAnimationFrame(sizeCanvases);
+}
+
+function sizeCanvases() {
+  for (const rec of cellEls.values()) {
+    const rect = rec.canvas.getBoundingClientRect();
+    if (!rect.width) continue;
+    const dpr = window.devicePixelRatio || 1;
+    const prev = rec.canvas.width;
+    rec.canvas.width = Math.round(rect.width * dpr);
+    rec.canvas.height = Math.round(rect.height * dpr);
+    rec.ctx = rec.canvas.getContext("2d");
+    rec.ctx.scale(dpr, dpr);
+    rec.ctx.lineWidth = Math.max(2.2, rect.width * 0.08);
+    rec.ctx.lineCap = "round";
+    rec.ctx.lineJoin = "round";
+    rec.ctx.strokeStyle = "#0d1010";
+    // redraw preserved? we clear on resize
+  }
+}
+
+/* Per-cell pointer input: captures timed digital ink and distinguishes tap from writing. */
+function attachCellInput(rec) {
+  let drawing = false, moved = false, lastX = 0, lastY = 0, startX = 0, startY = 0, pid = null;
+  let cur = null;
+
+  const localXY = (e) => {
+    const rect = rec.canvas.getBoundingClientRect();
+    return [e.clientX - rect.left, e.clientY - rect.top];
+  };
+  const stamp = () => Math.round(performance.now() - rec.inkStart);
+
+  rec.canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    pid = e.pointerId;
+    try { rec.canvas.setPointerCapture(pid); } catch (_) {}
+    cancelRecognize(rec);
+    drawing = true; moved = false;
+    [startX, startY] = localXY(e);
+    lastX = startX; lastY = startY;
+    if (!rec.strokes.length) {
+      rec.inkStart = performance.now();
+      rec.startedWithLetter = !!state.answers.get(key(rec.r, rec.c));
+    }
+    cur = { x: [], y: [], t: [] };
+  });
+
+  rec.canvas.addEventListener("pointermove", (e) => {
+    if (!drawing || e.pointerId !== pid) return;
+    const [x, y] = localXY(e);
+    const dist = Math.hypot(x - startX, y - startY);
+    if (!moved && dist < 4) { lastX = x; lastY = y; return; }
+    if (!moved) { cur.x.push(startX); cur.y.push(startY); cur.t.push(stamp()); } // seed origin point
+    moved = true;
+    rec.hasInk = true;
+    if (!rec.ctx) sizeCanvases();
+    if (rec.ctx) {
+      rec.ctx.beginPath();
+      rec.ctx.moveTo(lastX, lastY);
+      rec.ctx.lineTo(x, y);
+      rec.ctx.stroke();
+    }
+    cur.x.push(x); cur.y.push(y); cur.t.push(stamp());
+    lastX = x; lastY = y;
+  });
+
+  const finish = (e) => {
+    if (!drawing || (pid !== null && e.pointerId !== pid)) return;
+    drawing = false;
+    try { rec.canvas.releasePointerCapture(pid); } catch (_) {}
+    pid = null;
+    if (!moved) {
+      // treat as a tap to select
+      cur = null;
+      selectCell(rec.r, rec.c);
+      return;
+    }
+    if (cur && cur.x.length) rec.strokes.push(cur);
+    cur = null;
+    // Writing selects the cell (as on iPad), then recognizes after a quiet pause.
+    setSelected(rec.r, rec.c);
+    render();
+    scheduleRecognize(rec);
+  };
+  rec.canvas.addEventListener("pointerup", finish);
+  rec.canvas.addEventListener("pointercancel", finish);
+}
+
+function resetInk(rec) {
+  if (!rec) return;
+  cancelRecognize(rec);
+  rec.strokes = [];
+  rec.hasInk = false;
+  rec.startedWithLetter = false;
+  if (rec.ctx) rec.ctx.clearRect(0, 0, rec.canvas.width, rec.canvas.height);
+}
+function clearInk(r, c) { resetInk(cellEls.get(key(r, c))); }
+function clearAllInk() { for (const rec of cellEls.values()) resetInk(rec); }
+
+/* ================= Handwriting recognition (Google Digital Ink) =================
+   Mirrors the iPad app: strokes are captured as timed digital ink and sent to
+   Google's handwriting recognition (the same model family ML Kit Digital Ink uses).
+   A quiet delay lets multi-stroke letters finish; an unrecognized cell keeps its
+   ink; a scribble over a filled cell deletes it. Requires network access. */
+const REC_QUIET_DELAY = 1400; // ms of stillness before sending ink (app uses ~1.6s)
+
+function cancelRecognize(rec) {
+  if (rec && rec.recTimer) { clearTimeout(rec.recTimer); rec.recTimer = null; }
+}
+function scheduleRecognize(rec, delay = REC_QUIET_DELAY) {
+  cancelRecognize(rec);
+  rec.recTimer = setTimeout(() => { rec.recTimer = null; runRecognize(rec); }, delay);
+}
+
+function setSelected(r, c) {
+  const p = state.puzzle;
+  if (!p.isPlayable(r, c)) return;
+  state.selected = { row: r, col: c };
+  if (!p.clueContaining(r, c, state.direction)) {
+    const alt = alternateDirection();
+    if (p.clueContaining(r, c, alt)) state.direction = alt;
+  }
+}
+
+async function runRecognize(rec) {
+  if (!rec.strokes.length) return;
+  const rect = rec.canvas.getBoundingClientRect();
+  const w = rect.width || 40, h = rect.height || 40;
+
+  // Scribble-to-delete on a filled cell (mirrors the app's delete gesture).
+  if (rec.startedWithLetter && isDeleteGesture(rec.strokes, w, h)) {
+    setSelected(rec.r, rec.c);
+    resetInk(rec);
+    state.answers.delete(key(rec.r, rec.c));
+    state.check = null; clearBanner(); render();
+    return;
+  }
+
+  let letter = null;
+  try { letter = await DigitalInk.recognize(rec.strokes, w, h); } catch (_) { letter = null; }
+
+  if (letter) {
+    setSelected(rec.r, rec.c);
+    resetInk(rec);
+    commitLetter(letter);
+  }
+  // else: keep the ink and leave any existing letter unchanged (as on iPad)
+}
+
+// Simplified port of the app's strong delete-gesture profile.
+function isDeleteGesture(strokes, w, h) {
+  if (!strokes.length) return false;
+  const cellSpan = Math.max(Math.min(w, h), 1);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, totalLen = 0, strike = false;
+  for (const s of strokes) {
+    const n = s.x.length;
+    for (let i = 0; i < n; i++) {
+      minX = Math.min(minX, s.x[i]); maxX = Math.max(maxX, s.x[i]);
+      minY = Math.min(minY, s.y[i]); maxY = Math.max(maxY, s.y[i]);
+      if (i > 0) totalLen += Math.hypot(s.x[i] - s.x[i - 1], s.y[i] - s.y[i - 1]);
+    }
+    if (n >= 2) {
+      const hSpan = Math.abs(s.x[n - 1] - s.x[0]) / w;
+      const vSpan = Math.abs(s.y[n - 1] - s.y[0]) / h;
+      if ((hSpan >= 0.48 && vSpan <= 0.32) || (hSpan >= 0.36 && vSpan >= 0.24)) strike = true;
+    }
+  }
+  const hCov = (maxX - minX) / w, vCov = (maxY - minY) / h;
+  const balanced = hCov >= 0.32 && vCov >= 0.22;
+  const normLen = totalLen / cellSpan;
+  const veryHeavy = strokes.length >= 4 && balanced && normLen >= 1.35;
+  const broadMessy = strokes.length >= 3 && hCov >= 0.55 && vCov >= 0.40 && normLen >= 1.80;
+  return veryHeavy || broadMessy;
+}
+
+const DigitalInk = (function () {
+  const ENDPOINT = "https://inputtools.google.com/request?itc=en-t-i0-handwrit&app=crosswordpendemo";
+
+  function normalize(s) {
+    return (s || "").toUpperCase()
+      .replace(/0/g, "O").replace(/1/g, "I").replace(/\|/g, "I")
+      .replace(/5/g, "S").replace(/8/g, "B");
+  }
+  function bestSingleLetter(candidates) {
+    for (const cand of candidates) {
+      const up = normalize(cand);
+      if (up.length === 1 && up >= "A" && up <= "Z") return up;
+    }
+    for (const cand of candidates) {
+      const up = normalize(cand);
+      for (let i = up.length - 1; i >= 0; i--) {
+        if (up[i] >= "A" && up[i] <= "Z") return up[i];
+      }
+    }
+    return null;
+  }
+  async function recognize(strokes, w, h) {
+    const ink = strokes.map((s) => [s.x, s.y, s.t]);
+    const body = {
+      options: "enable_pre_space",
+      requests: [{
+        writing_guide: { writing_area_width: w, writing_area_height: h },
+        ink,
+        language: "en",
+      }],
+    };
+    const resp = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) throw new Error("network " + resp.status);
+    const data = await resp.json();
+    if (data[0] !== "SUCCESS") return null;
+    const candidates = (data[1] && data[1][0] && data[1][0][1]) || [];
+    return bestSingleLetter(candidates);
+  }
+  return { recognize, bestSingleLetter, normalize };
+})();
+
+/* ================= Interaction ================= */
+function selectCell(r, c) {
+  const p = state.puzzle;
+  if (!p.isPlayable(r, c)) return;
+  if (sameCell(state.selected, { row: r, col: c })) {
+    toggleDirection();
+    return;
+  }
+  state.selected = { row: r, col: c };
+  if (!p.clueContaining(r, c, state.direction)) {
+    const alt = alternateDirection();
+    if (p.clueContaining(r, c, alt)) state.direction = alt;
+  }
+  render();
+}
+
+function toggleDirection() {
+  const p = state.puzzle;
+  const alt = alternateDirection();
+  if (p.clueContaining(state.selected.row, state.selected.col, alt)) {
+    state.direction = alt;
+    render();
+  }
+}
+
+function commitLetter(letter) {
+  const p = state.puzzle;
+  const { row, col } = state.selected;
+  if (!p.isPlayable(row, col)) return;
+  const k = key(row, col);
+  state.answers.set(k, letter);
+  state.check = null;
+  clearBanner();
+  clearInk(row, col);
+
+  if (!p.clueContaining(row, col, state.direction)) {
+    const alt = alternateDirection();
+    if (p.clueContaining(row, col, alt)) state.direction = alt;
+  }
+  const next = p.nextCoordinate(row, col, state.direction);
+  if (next) state.selected = next;
+
+  render();
+  maybeComplete();
+}
+
+function clearLetter(moveBack) {
+  const p = state.puzzle;
+  let { row, col } = state.selected;
+  const k = key(row, col);
+  if (state.answers.has(k)) {
+    state.answers.delete(k);
+    clearInk(row, col);
+  } else if (moveBack) {
+    // move to previous cell in the current clue and delete there
+    const cl = p.clueContaining(row, col, state.direction);
+    if (cl) {
+      const idx = cl.cells.findIndex((pp) => pp.row === row && pp.col === col);
+      if (idx > 0) {
+        const prev = cl.cells[idx - 1];
+        state.selected = prev;
+        state.answers.delete(key(prev.row, prev.col));
+        clearInk(prev.row, prev.col);
+      }
+    }
+  }
+  state.check = null;
+  clearBanner();
+  render();
+}
+
+function moveSelection(dr, dc) {
+  const p = state.puzzle;
+  let { row, col } = state.selected;
+  for (let i = 0; i < p.size; i++) {
+    row += dr; col += dc;
+    if (row < 0 || row >= p.size || col < 0 || col >= p.size) return;
+    if (p.isPlayable(row, col)) {
+      state.selected = { row, col };
+      const desired = (dr !== 0) ? "down" : "across";
+      if (p.clueContaining(row, col, desired)) state.direction = desired;
+      render();
+      return;
+    }
+  }
+}
+
+function selectClue(clue, dir) {
+  state.direction = dir;
+  const empty = clue.cells.find((pp) => !state.answers.get(key(pp.row, pp.col)));
+  state.selected = empty || clue.cells[0];
+  render();
+}
+
+/* ================= Completion / check ================= */
+function maybeComplete() {
+  const res = state.puzzle.check(state.answers);
+  if (res.kind === "correct") {
+    state.check = res;
+    state.completed = true;
+    render();
+  }
+}
+function checkPuzzle() {
+  state.check = state.puzzle.check(state.answers);
+  if (state.check.kind === "correct") state.completed = true;
+  render();
+}
+function restartPuzzle() {
+  state.answers.clear();
+  state.check = null;
+  state.completed = false;
+  state.selected = state.puzzle.firstPlayable();
+  state.direction = "across";
+  state.startedAt = Date.now();
+  clearAllInk();
+  render();
+}
+function showAnswers() {
+  state.answers = new Map(Object.entries(state.puzzle.solution()));
+  state.check = { kind: "correct" };
+  state.completed = true;
+  clearAllInk();
+  render();
+}
+
+/* ================= Rendering ================= */
+function renderBoard() {
+  const p = state.puzzle;
+  const sel = state.selected;
+  const answerCells = p.answerCells(sel.row, sel.col, state.direction);
+  const inAnswer = new Set(answerCells.map((c) => key(c.row, c.col)));
+  const showWrong = state.check && state.check.kind === "incorrect";
+
+  for (const [k, rec] of cellEls) {
+    const [r, c] = k.split(",").map(Number);
+    rec.el.classList.toggle("hl", inAnswer.has(k));
+    const val = state.answers.get(k) || "";
+    rec.letterEl.textContent = val;
+    let wrong = false;
+    if (showWrong && val) {
+      const sol = p.letterAt(r, c);
+      wrong = sol && val.toUpperCase() !== sol;
+    }
+    rec.el.classList.toggle("wrong", !!wrong);
+  }
+}
+
+function renderClues() {
+  const p = state.puzzle;
+  const sel = state.selected;
+  for (const [dir, container] of [["across", el.across], ["down", el.down]]) {
+    container.innerHTML = "";
+    for (const clue of p.cluesFor(dir)) {
+      const completed = clue.cells.every((pp) => state.answers.get(key(pp.row, pp.col)));
+      const containsSel = clue.cells.some((pp) => pp.row === sel.row && pp.col === sel.col) && !completed;
+      const selected = containsSel && dir === state.direction;
+      const crossing = containsSel && dir !== state.direction;
+      const item = document.createElement("div");
+      item.className = "clue-item" + (completed ? " completed" : "") + (selected ? " selected" : "") + (crossing ? " crossing" : "");
+      item.innerHTML = `<span class="num">${clue.number}.</span><span class="txt">${escapeHtml(clue.text)}</span>`;
+      item.addEventListener("click", () => selectClue(clue, dir));
+      container.appendChild(item);
+      if (selected || crossing) {
+        // Scroll only within the clue-list container, never the whole page.
+        requestAnimationFrame(() => {
+          container.scrollTop = item.offsetTop - (container.clientHeight - item.clientHeight) / 2;
+        });
+      }
+    }
+  }
+}
+
+function renderCurrentClue() {
+  const p = state.puzzle;
+  const clue = p.clueContaining(state.selected.row, state.selected.col, state.direction);
+  if (clue) {
+    el.currentClue.innerHTML =
+      `<div class="label">${clue.number} ${state.direction === "across" ? "Across" : "Down"}</div>` +
+      `<div class="text">${escapeHtml(clue.text)}</div>` +
+      `<div class="hint">Tap to switch direction</div>`;
+  } else {
+    el.currentClue.innerHTML = `<div class="placeholder">Select a clue</div>`;
+  }
+}
+
+function renderBanner() {
+  el.bannerSlot.innerHTML = "";
+  if (state.completed) {
+    const b = document.createElement("div");
+    b.className = "banner success";
+    b.innerHTML =
+      `<div class="dot">✓</div>` +
+      `<div class="body"><div class="title">Puzzle complete</div><div class="msg">Nice work.</div></div>` +
+      `<div class="spacer"></div>` +
+      `<button class="b-new">New</button><button class="b-close">✕</button>`;
+    b.querySelector(".b-new").addEventListener("click", openNewPuzzle);
+    b.querySelector(".b-close").addEventListener("click", () => { state.completed = false; state.check = null; renderBanner(); });
+    el.bannerSlot.appendChild(b);
+    return;
+  }
+  if (state.check && state.check.kind !== "correct") {
+    const res = state.check;
+    const b = document.createElement("div");
+    const cls = res.kind === "incorrect" ? "warn" : "neutral";
+    b.className = "banner " + cls;
+    const title = res.kind === "incorrect" ? "Not quite" : "Not filled yet";
+    const icon = res.kind === "incorrect" ? "⚠" : "▢";
+    const msg = res.kind === "incorrect"
+      ? `${res.wrong} ${res.wrong === 1 ? "square looks" : "squares look"} wrong.`
+      : `${res.missing} ${res.missing === 1 ? "square is" : "squares are"} still blank.`;
+    b.innerHTML =
+      `<div class="dot">${icon}</div>` +
+      `<div class="body"><div class="title">${title}</div><div class="msg">${msg}</div></div>` +
+      `<div class="spacer"></div><button class="b-close">✕</button>`;
+    b.querySelector(".b-close").addEventListener("click", clearBanner);
+    el.bannerSlot.appendChild(b);
+  }
+}
+function clearBanner() { state.check = null; renderBanner(); }
+
+function render() {
+  renderBoard();
+  renderClues();
+  renderCurrentClue();
+  renderBanner();
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+/* ================= Timer ================= */
+function tickTimer() {
+  const secs = Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000));
+  const m = Math.floor(secs / 60), s = secs % 60;
+  el.timer.textContent = `${m}:${String(s).padStart(2, "0")}`;
+}
+setInterval(tickTimer, 500);
+
+/* ================= Keyboard (on-screen) ================= */
+function buildKeyboard() {
+  const rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+  el.keyboard.innerHTML = "";
+  rows.forEach((row, idx) => {
+    const rd = document.createElement("div");
+    rd.className = "kb-row";
+    if (idx === 2) {
+      // leading spacer via delete at end; add letters then delete
+    }
+    for (const ch of row) {
+      const k = document.createElement("button");
+      k.className = "key";
+      k.textContent = ch;
+      k.addEventListener("mousedown", (e) => e.preventDefault()); // keep physical keyboard focus
+      k.addEventListener("click", () => commitLetter(ch));
+      rd.appendChild(k);
+    }
+    if (idx === 2) {
+      const del = document.createElement("button");
+      del.className = "key wide";
+      del.textContent = "⌫";
+      del.addEventListener("mousedown", (e) => e.preventDefault());
+      del.addEventListener("click", () => clearLetter(true));
+      rd.appendChild(del);
+    }
+    el.keyboard.appendChild(rd);
+  });
+}
+
+/* ================= Physical keyboard ================= */
+document.addEventListener("keydown", (e) => {
+  if (el.overlay.classList.contains("open")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (/^[a-zA-Z]$/.test(k)) { commitLetter(k.toUpperCase()); e.preventDefault(); }
+  else if (k === "Backspace" || k === "Delete") { clearLetter(k === "Backspace"); e.preventDefault(); }
+  else if (k === "ArrowUp") { moveSelection(-1, 0); e.preventDefault(); }
+  else if (k === "ArrowDown") { moveSelection(1, 0); e.preventDefault(); }
+  else if (k === "ArrowLeft") { moveSelection(0, -1); e.preventDefault(); }
+  else if (k === "ArrowRight") { moveSelection(0, 1); e.preventDefault(); }
+  else if (k === " ") { toggleDirection(); e.preventDefault(); }
+});
+
+/* ================= Menu ================= */
+el.menuBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  el.menu.classList.toggle("open");
+});
+document.addEventListener("click", () => el.menu.classList.remove("open"));
+el.menu.addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  el.menu.classList.remove("open");
+  const action = btn.dataset.action;
+  if (action === "check") checkPuzzle();
+  else if (action === "restart") restartPuzzle();
+  else if (action === "new") openNewPuzzle();
+  else if (action === "answers") showAnswers();
+});
+
+/* ================= New puzzle modal ================= */
+function buildSegments() {
+  el.sizeSeg.innerHTML = "";
+  SIZES.forEach((size) => {
+    const b = document.createElement("button");
+    b.textContent = `${size} x ${size}`;
+    b.dataset.size = size;
+    b.addEventListener("click", () => { state.nextSize = size; refreshSegments(); });
+    el.sizeSeg.appendChild(b);
+  });
+  el.diffSeg.innerHTML = "";
+  ["easy", "medium", "hard"].forEach((d) => {
+    const b = document.createElement("button");
+    b.textContent = DIFF_TITLES[d];
+    b.dataset.diff = d;
+    b.addEventListener("click", () => { state.nextDifficulty = d; refreshSegments(); });
+    el.diffSeg.appendChild(b);
+  });
+}
+function refreshSegments() {
+  el.sizeSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", Number(b.dataset.size) === state.nextSize));
+  el.diffSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.diff === state.nextDifficulty));
+}
+function openNewPuzzle() {
+  state.nextSize = state.puzzle ? state.puzzle.size : 5;
+  state.nextDifficulty = state.difficulty;
+  refreshSegments();
+  el.overlay.classList.add("open");
+}
+el.overlay.addEventListener("click", (e) => { if (e.target === el.overlay) el.overlay.classList.remove("open"); });
+el.generateBtn.addEventListener("click", () => {
+  el.overlay.classList.remove("open");
+  loadPuzzle(state.nextSize, state.nextDifficulty);
+});
+
+/* ================= Load ================= */
+function loadPuzzle(size, diff) {
+  state.puzzle = generatePuzzle(size, diff);
+  state.difficulty = diff;
+  state.answers = new Map();
+  state.check = null;
+  state.completed = false;
+  state.direction = "across";
+  state.selected = state.puzzle.firstPlayable();
+  state.startedAt = Date.now();
+  buildBoard();
+  render();
+}
+
+window.addEventListener("resize", () => { sizeCanvases(); });
+
+/* ================= Init ================= */
+buildKeyboard();
+buildSegments();
+loadPuzzle(5, "easy");
+tickTimer();
+</script>
+</body>
+</html>
